@@ -1,0 +1,43 @@
+/* ------------------------------------------------------------
+ *  Example mission – uses the patterns together
+ * ------------------------------------------------------------ */
+extern void object::Mission() {
+  // Test call from any function
+  point testPoint point(10, 20, 0);
+
+  moveTo(testPoint)
+    .waitSec(1)
+    .maxAtt(3)
+    .errMsg("cannot reach point")
+    .go();
+
+  // We create two bots with different roles.
+  Bot grabber = BotFactory.create("grabber", this);
+  Bot shooter = BotFactory.create("shooter", this);
+
+  // We set movement strategies
+  grabber.strategy = new MoveToRandomPoint();
+  shooter.strategy = new MoveToPowerStation();
+
+  // ------------------------------------------------------------
+  // CoS PATTERN
+  // ------------------------------------------------------------
+
+  // Command‑queue (Chain‑of‑Responsibility)
+  object[] cmds = {
+    new CmdRecharge(),
+    new CmdBuild()
+  };
+
+  // Main mission cycle
+  while ( true ) {
+    grabber.strategy.execute(grabber);
+    shooter.strategy.execute(shooter);
+
+    // We execute commands in turn
+    for (int i = 0; i < cmds.length; i++)
+      cmds[i].execute(grabber);   // example: all commands are executed by one bot
+
+    wait(1);
+  }
+}
