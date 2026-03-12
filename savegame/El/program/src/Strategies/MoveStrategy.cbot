@@ -1,0 +1,56 @@
+/* ------------------------------------------------------------
+ *  STRATEGY PATTERN
+ * ------------------------------------------------------------ */
+
+/**
+ * Base class for movement strategies.
+ *
+ * Specific strategies override {@code execute}.
+ */
+public class MoveStrategy {
+  /**
+   * Executes the movement strategy.
+   *
+   * @param {object} bot – the bot assigned to the strategy.
+   */
+  void execute(object bot) {} // basic "empty" method
+}
+
+/* ---------- Move to PowerStation ---------- */
+
+/**
+ * Strategy for navigating to a power station.
+ *
+ * Creates a {@link NavigatorHelper} for {@code PowerStation}
+ * and immediately starts navigating.
+ */
+public class MoveToPowerStation extends MoveStrategy {
+  /** @inheritDoc */
+  void execute(object bot) {
+    // Create a helper and immediately start the movement
+    NavigatorHelper nh = moveTo(PowerStation);
+    if (nh != null) nh.go(); // ignore the null result
+  }
+}
+
+/* ---------- Move to Random Point ---------- */
+
+/**
+ * Strategy for moving to a random point within the X and Y ranges of 0-99.
+ *
+ * Generates coordinates, creates a {@link NavigatorHelper}
+ * and starts the movement.
+ */
+public class MoveToRandomPoint extends MoveStrategy {
+  /** @inheritDoc */
+  void execute(object bot) {
+    point p;
+
+    p.x = rand() % 100;
+    p.y = rand() % 100;
+    p.z = 0;
+
+    NavigatorHelper nh = moveTo(p);
+    if (nh != null) nh.go();
+  }
+}
