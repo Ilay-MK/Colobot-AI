@@ -1,0 +1,104 @@
+/* ------------------------------------------------------------
+ *  HELPERS
+ * ------------------------------------------------------------ */
+
+/**
+ * Helper that implements the retry‑logic for moving the bot.
+ *
+ * @requires  none – can be used directly from any class.
+ */
+public class NavigatorHelper {
+  // ------------------------------------------------------------
+  //  Default values – change them here.
+  // ------------------------------------------------------------
+  private float  waitSec = 2;             /**< default pause between attempts */
+  private int    maxAtt  = 5;             /**< default maximum attempts */
+  private string errMsg  = "goto failed"; /**< default error message */
+
+  // ----- destination for this call -----
+  private point  dest;
+
+  /**
+   * Creates a helper for the given destination point.
+   *
+   * @param {point} d – target coordinates.
+   */
+  void NavigatorHelper(point d)    { dest = d; }
+
+  /** @param {float} w – seconds to wait between retries. @returns {NavigatorHelper} */
+  NavigatorHelper waitSec(float w) { waitSec = w; return this; }
+
+  /** @param {int} a – maximum number of attempts. @returns {NavigatorHelper} */
+  NavigatorHelper maxAtt(int a)    { maxAtt  = a; return this; }
+
+  /** @param {string} e – error message to log on failure. @returns {NavigatorHelper} */
+  NavigatorHelper errMsg(string e) { errMsg  = e; return this; }
+
+  /**
+   * Executes the movement routine with the configured parameters.
+   *
+   * @returns {void}
+   */
+  void go() {
+    errmode(0);                             // TODO: verify errmode(0) semantics
+
+    int err;
+    int attempt = 0;
+
+    while ( ( err = goto(dest) ) != 0 ) {   // non‑zero → error
+      attempt++;
+      message(errMsg + " (" + attempt + ")");
+
+      if (attempt >= maxAtt) break;
+
+      wait(waitSec);
+    }
+
+    errmode(1);
+  }
+}
+
+/* ------------------------------------------------------------
+ *  Public entry points – both return a NavigatorHelper
+ * ------------------------------------------------------------ */
+
+/*
+ * Usage examples
+ *
+ * // Simple call – defaults
+ * moveTo(targetPoint).go();
+ *
+ * // Custom wait and attempts
+ * moveTo(targetPoint).waitSec(4).maxAtt(10).go();
+ *
+ * // Custom error message only
+ * moveTo(targetPoint).errMsg("cannot reach").go();
+ *
+ */
+
+/**
+ * Starts a navigation helper for the supplied point.
+ *
+ * @param {point} dest – destination coordinates.
+ * @returns {NavigatorHelper}
+ */
+NavigatorHelper moveTo(point dest)  { return new NavigatorHelper(dest); }
+
+/**
+ * Overload that accepts a target identifier, resolves it via `radar`,
+ * and then returns a NavigatorHelper configured with the resolved point.
+ *
+ * @param {int} targetId – identifier of the target object.
+ * @returns {NavigatorHelper|null}  null on validation failure.
+ */
+NavigatorHelper moveTo(int targetId) {
+  if (targetId < 0) { message("Invalid targetId: " + targetId); return null; }
+
+  object item = radar(targetId);
+
+  if (item == null) { message(targetId + "object not found"); return null; }
+
+  point dest = item.position;        // assume the field exists
+
+  return new NavigatorHelper(dest);  // return the helper (no .go() here)
+}
