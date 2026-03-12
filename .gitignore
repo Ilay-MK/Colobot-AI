@@ -1,0 +1,78 @@
+# .gitignore global
+
+# Ignore all temporary files and directories
+*~
+*.tmp
+*.temp
+temp/
+.temp/
+__temp__*
+__tmp__*
+
+# Ignore log files
+*.log
+
+# Ignore all service files and directories that start with this prefix
+__service__*
+
+# Ignore specific data directory in root
+/__DATA__/
+
+# Ignore project-specific data directory
+__project_data__/
+
+# Ignore working directories and their contents
+COMMON/
+STUDY/
+TEST/
+WORK/
+
+# Do not ignore specific Git configuration files
+!.gitignore
+!.gitattributes
+!.gitmodules
+
+# Ignore directories starting with .git
+.git*/
+
+# Ignore files specific to operating systems
+Thumbs.db
+
+# Windows
+desktop.ini
+
+# macOS
+.DS_Store
+
+# Ignore IDE specific files
+
+# VSCode
+.vscode/
+.vscode-test
+
+# JetBrains IDEs
+.idea/
+*.iml
+
+# Environment variables
+.env
+
+# TODO
+todo*
+
+# NPM
+package-lock.json
+
+# Open Server Panel
+.osp/
+
+# The Project ignore
+/colobot.ini
+/log.txt
+/mods
+
+/savegame/*
+/savegame/El/*
+# Do not ignore program files
+!/savegame/El/
+!/savegame/El/program/
