@@ -1,0 +1,330 @@
+/* ------------------------------------------------------------
+ *  TEMPLATE METHOD PATTERN – Base Bot
+ * ------------------------------------------------------------ */
+
+/**
+ * Base class – common bot functionality.
+ *
+ * Pattern: Template Method
+ *   - `doWork()` defines the skeleton of the bot’s operation.
+ *   - Sub‑classes override `doWork()` to implement role‑specific behaviour.
+ */
+public class Bot {
+	protected object bot;
+
+  // ------------------------------------------------------------
+  //  Constructors
+  // ------------------------------------------------------------
+  /** Default constructor – warns if no bot object is supplied. */
+	void Bot()                  { message("You have not initialized an object"); }
+  /** Constructor that receives an already‑created bot object. */
+	void Bot(object bot)        { this.bot = bot; }
+
+  // ------------------------------------------------------------
+  //  Common bot actions
+  // ------------------------------------------------------------
+
+  /**
+   * Swaps the bot's current energy cell with the one in front of it.
+   *
+   * @returns {void}
+   */
+  void swapEnergyCell()       {
+    grab(EnergyCell);  /**< take the cell from the bot */
+    drop(Behind);      /**< and drop it in front */
+
+    grab(InFront);     /**< take the new cell in front */
+    drop(EnergyCell);  /**< and drop it on the bot */
+  }
+
+  /**
+   * Replaces a depleted energy cell that is lying on the charger.
+   *
+   * @requires {@link #swapEnergyCell()}
+   * @returns {void}
+   */
+  void replaceEnergyCell()    {
+    swapEnergyCell();
+
+    grab(Behind);      /**< take the new cell */
+    drop(InFront);     /**< and drop it in front */
+  }
+
+  /**
+   * Recharges the bot by moving it to the power station,
+   * waiting until the cell is fully charged, then returning.
+   *
+   * @requires moveTo   // uses NavigatorHelper via moveTo(...)
+   * @returns {boolean} true when the recharge sequence finishes.
+   */
+	bool recharge()             {
+		point start = bot.position;    /**< store initial position */
+
+    // ---- moving to the charging station ----
+    NavigatorHelper nh = moveTo(PowerStation);
+    if (nh != null) nh.go();       /**< go to charger */
+
+    // ---- waiting for a full charge ----
+		while ( bot.energyCell.energyLevel < 1 ) {
+			wait(1);                     /**< wait until recharged */
+		}
+
+    // ---- return to the starting position ----
+    nh = moveTo(start);
+    if (nh != null) nh.go();       /**< return to original spot */
+
+		message("Recharge completed");
+		return true;
+	}
+
+  // ------------------------------------------------------------
+  //  Template method – role‑specific work
+  // ------------------------------------------------------------
+  /**
+   * A template method. In the base class, it has an empty implementation;
+   * it is overridden in subclasses for a specific role.
+   */
+	void doWork()               {
+    // basic version – does nothing
+    message("Bot.doWork() – no role defined");
+  }
+
+  // ------------------------------------------------------------
+  // Cleanup
+  // ------------------------------------------------------------
+
+	void finalize()             { this.bot = null; }
+	void ~Bot()                 { finalize(); }
+}
+
+/* ------------------------------------------------------------
+ *  Grabber – resource‑gathering role
+ * ------------------------------------------------------------ */
+public class Grabber extends Bot {
+
+  // ------------------------------------------------------------
+  //  Constructors
+  // ------------------------------------------------------------
+	void Grabber()              { super.Bot(); }
+	void Grabber(object bot)    { super.Bot(bot); }
+
+  // ------------------------------------------------------------
+  //  Role‑specific work (override of the template method)
+  // ------------------------------------------------------------
+  void doWork() {
+    // 1. navigate to a resource (example)
+    object source = radar(TitaniumOre);
+    if (source != null) moveTo(source);
+
+    // 2. collect resource
+    startHarvest();
+    harvestFrom(source);
+    stopHarvest();
+
+    message("Grabber work completed");
+  }
+
+  // ------------------------------------------------------------
+  // Resource‑gathering methods
+  // ------------------------------------------------------------
+
+  /** Starts the harvesting process. */
+  void startHarvest() {
+    // TODO: initialize harvesting logic
+  }
+
+  /** Stops the current harvesting operation. */
+  void stopHarvest() {
+    // TODO: clean up and end harvesting
+  }
+
+  /**
+   * Harvests a resource from the specified source.
+   *
+   * @param {Object} source – object that provides the resource.
+   */
+  void harvestFrom(Object source) {
+    // TODO: implement extraction from `source`
+  }
+
+  /** Returns true if any resources are currently available. */
+  boolean hasResources() {
+    // TODO: detect available resources
+    return false;
+  }
+
+  /** Returns the total number of collected resources. */
+  int getResourceCount() {
+    // TODO: return stored resource count
+    return 0;
+  }
+
+  // ------------------------------------------------------------
+  // Cleanup
+  // ------------------------------------------------------------
+
+	void finalize()          { super.finalize(); }
+	void ~Grabber()          { finalize(); }
+}
+
+/* ------------------------------------------------------------
+ *  Shooter – combat role
+ * ------------------------------------------------------------ */
+public class Shooter extends Bot {
+
+  // ------------------------------------------------------------
+  //  Constructors
+  // ------------------------------------------------------------
+	void Shooter()              { super.Bot() }
+	void Shooter(object bot)    { super.Bot(bot); }
+
+  // ------------------------------------------------------------
+  //  Override of the template method
+  // ------------------------------------------------------------
+  void doWork() {
+    // example of a combat cycle
+    object target = radar(AlienAnt);
+    if (target != null) {
+      moveTo(target);           // using navigation
+      fireAt(target);           // shoot
+
+      if (!hasAmmo()) reload(); // recharge if necessary
+    }
+
+    message("Shooter work completed");
+  }
+
+  // ------------------------------------------------------------
+  // Shooting methods
+  // ------------------------------------------------------------
+
+  /**
+   * Aims the turret at the given position.
+   *
+   * @param {Position} targetPos – coordinates to aim at.
+   */
+  void aim(Position targetPos) {
+    // TODO: rotate turret / set aim vector toward targetPos
+  }
+
+  /** Fires a single shot. */
+  void fire() {
+    // TODO: instantiate projectile, apply velocity, consume ammo
+  }
+
+  /**
+   * Fires at a specific target object.
+   *
+   * @param {object} target – object to shoot at.
+   */
+  void fireAt(object target) {
+    aim(target.position);
+    fire();
+  }
+
+  /** Reloads the weapon (replaces the EnergyCell). */
+  void reload() {
+    // TODO: replenish — EnergyCell
+  }
+
+  /** Returns true if ammo (EnergyCell) is available. */
+  boolean hasAmmo() {
+    // TODO: check ammo count
+    return false;
+  }
+
+  /** Returns the current ammo count. */
+  int getAmmoCount() {
+    // TODO: return remaining ammo
+    return 0;
+  }
+
+  // ------------------------------------------------------------
+  // Cleanup
+  // ------------------------------------------------------------
+
+	void finalize()             { super.finalize(); }
+	void ~Shooter()             { finalize(); }
+}
+
+/* ------------------------------------------------------------
+ *  Sniffer – detection role
+ * ------------------------------------------------------------ */
+public class Sniffer extends Bot {
+
+  // ------------------------------------------------------------
+  //  Constructors
+  // ------------------------------------------------------------
+	void Sniffer()              { super.Bot() }
+	void Sniffer(object bot)    { super.Bot(bot); }
+
+  // ------------------------------------------------------------
+  //  Override of the template method
+  // ------------------------------------------------------------
+  void doWork() {
+    startScan();
+
+    // example of searching for a nearby resource
+    object res = sniffResource(radar(TitaniumOre));
+    if (res != null) {
+      message("Detected " + res.type);
+    }
+
+    stopScan();
+
+    message("Sniffer work completed");
+  }
+
+  // ------------------------------------------------------------
+  // Scanning / sniffing methods
+  // ------------------------------------------------------------
+
+  /** Starts a scan of the surrounding area. */
+  void startScan() {
+    // TODO: activate sensors, begin periodic detection
+  }
+
+  /** Stops the current scan. */
+  void stopScan() {
+    // TODO: deactivate sensors, clear scan state
+  }
+
+  /**
+   * Scans a specific object or location.
+   *
+   * @param {Object} target – object or position to analyze.
+   */
+  void sniffResource(Object target) {
+    // TODO: analyze `target` and store detection results
+  }
+
+  /** Returns the type of the last detected resource. */
+  string getDetectedResourceType() {
+    // TODO: return identifier of most recent detection
+    return "";
+  }
+
+  /** Returns the distance to the last detected resource. */
+  float getDetectedResourceDistance() {
+    // TODO: compute distance from this bot to the resource
+    return 0.0;
+  }
+
+  /** Returns true if a resource was detected in the last scan. */
+  boolean hasDetectedResource() {
+    // TODO: true if a resource was found during the last scan
+    return false;
+  }
+
+  /** Clears stored detection results. */
+  void clearDetection() {
+    // TODO: reset detection data
+  }
+
+  // ------------------------------------------------------------
+  // Cleanup
+  // ------------------------------------------------------------
+
+	void finalize()             { super.finalize(); }
+	void ~Sniffer()             { finalize(); }
+}
