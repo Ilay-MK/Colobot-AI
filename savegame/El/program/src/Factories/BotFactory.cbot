@@ -1,0 +1,34 @@
+/* ------------------------------------------------------------
+ *  FACTORY PATTERN
+ * ------------------------------------------------------------ */
+
+/**
+ * Factory – creates bots by role name.
+ *
+ * Pattern: Factory Method
+ *
+ * BotFactory centralises creation of {@link Bot} instances,
+ * making it easy to add new bot types or inject dependencies.
+ */
+public class BotFactory {
+
+  /**
+   * Creates a bot object based on the supplied {@code kind}.
+   *
+   * The method can be overridden in subclasses to support additional
+   * bot types or custom creation logic without modifying existing code.
+   *
+   * @param {string} kind – identifier of the bot type; supported values:
+   *                       "grabber", "shooter", "sniffer".
+   * @param {object} obj – argument passed to the constructor of the concrete bot.
+   * @return {Bot|null} a new instance of the requested bot, or {@code null}
+   *                    if {@code kind} does not match any known type.
+   */
+  object create(string kind, object obj) {
+    if (kind == "grabber")  return new Grabber(obj);
+    if (kind == "shooter")  return new Shooter(obj);
+    if (kind == "sniffer")  return new Sniffer(obj);
+
+    return null;
+  }
+}
