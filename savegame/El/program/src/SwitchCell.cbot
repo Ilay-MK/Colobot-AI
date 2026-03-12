@@ -1,0 +1,20 @@
+extern void object::SwitchCell()
+{
+	replaceEnergyCell();
+}
+
+void swapEnergyCell() {
+	grab(EnergyCell);  // take the cell from the bot
+	drop(Behind);      // and drop it in front
+
+	grab(InFront);     // take the new cell in front
+	drop(EnergyCell);  // and drop it on the bot
+}
+
+// for a lying‑on‑the‑charger energy cell
+void replaceEnergyCell() {
+  swapEnergyCell();
+
+	grab(Behind);      // take the new cell
+	drop(InFront);     // and drop it in front
+}
