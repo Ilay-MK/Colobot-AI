@@ -1,0 +1,38 @@
+/* ------------------------------------------------------------
+ *  COMMAND PATTERN
+ * ------------------------------------------------------------ */
+
+/**
+ * Base class for all commands.
+ *
+ * Each command object implements the {@code execute} method,
+ * which receives the current bot and executes the action.
+ */
+public class Command {
+  /**
+   * Executes the command.
+   *
+   * @param {object} bot – the object from which the command is invoked.
+   */
+  void execute(object bot) {}
+}
+
+/**
+ * The "recharge" command.
+ *
+ * Calls {@link Bot#recharge()} on the passed bot.
+ */
+public class CmdRecharge extends Command {
+  void execute(object bot) { bot.recharge(); }
+}
+
+/**
+ * The "build" command.
+ *
+ * Builds an object of type {@code PowerStation} at the given bot.
+ */
+public class CmdBuild extends Command {
+  void execute(object bot) {
+    bot.build(PowerStation);
+  }
+}
