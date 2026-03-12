@@ -1,0 +1,609 @@
+/* ------------------------------------------------------------
+ *  Example mission – uses the patterns together
+ * ------------------------------------------------------------ */
+extern void object::Mission() {
+  // Test call from any function
+  point testPoint point(10, 20, 0);
+
+  moveTo(testPoint)
+    .waitSec(1)
+    .maxAtt(3)
+    .errMsg("cannot reach point")
+    .go();
+
+  // We create two bots with different roles.
+  Bot grabber = BotFactory.create("grabber", this);
+  Bot shooter = BotFactory.create("shooter", this);
+
+  // We set movement strategies
+  grabber.strategy = new MoveToRandomPoint();
+  shooter.strategy = new MoveToPowerStation();
+
+  // ------------------------------------------------------------
+  // CoS PATTERN
+  // ------------------------------------------------------------
+
+  // Command‑queue (Chain‑of‑Responsibility)
+  object[] cmds = {
+    new CmdRecharge(),
+    new CmdBuild()
+  };
+
+  // Main mission cycle
+  while ( true ) {
+    grabber.strategy.execute(grabber);
+    shooter.strategy.execute(shooter);
+
+    // We execute commands in turn
+    for (int i = 0; i < cmds.length; i++)
+      cmds[i].execute(grabber);   // example: all commands are executed by one bot
+
+    wait(1);
+  }
+}
+
+/* ------------------------------------------------------------
+ *  HELPERS
+ * ------------------------------------------------------------ */
+
+/**
+ * Helper that implements the retry‑logic for moving the bot.
+ *
+ * @requires  none – can be used directly from any class.
+ */
+public class NavigatorHelper {
+  // ------------------------------------------------------------
+  //  Default values – change them here.
+  // ------------------------------------------------------------
+  private float  waitSec = 2;             /**< default pause between attempts */
+  private int    maxAtt  = 5;             /**< default maximum attempts */
+  private string errMsg  = "goto failed"; /**< default error message */
+
+  // ----- destination for this call -----
+  private point  dest;
+
+  /**
+   * Creates a helper for the given destination point.
+   *
+   * @param {point} d – target coordinates.
+   */
+  void NavigatorHelper(point d)    { dest = d; }
+
+  /** @param {float} w – seconds to wait between retries. @returns {NavigatorHelper} */
+  NavigatorHelper waitSec(float w) { waitSec = w; return this; }
+
+  /** @param {int} a – maximum number of attempts. @returns {NavigatorHelper} */
+  NavigatorHelper maxAtt(int a)    { maxAtt  = a; return this; }
+
+  /** @param {string} e – error message to log on failure. @returns {NavigatorHelper} */
+  NavigatorHelper errMsg(string e) { errMsg  = e; return this; }
+
+  /**
+   * Executes the movement routine with the configured parameters.
+   *
+   * @returns {void}
+   */
+  void go() {
+    errmode(0);                             // TODO: verify errmode(0) semantics
+
+    int err;
+    int attempt = 0;
+
+    while ( ( err = goto(dest) ) != 0 ) {   // non‑zero → error
+      attempt++;
+      message(errMsg + " (" + attempt + ")");
+
+      if (attempt >= maxAtt) break;
+
+      wait(waitSec);
+    }
+  }
+}
+
+/* ------------------------------------------------------------
+ *  Public entry points – both return a NavigatorHelper
+ * ------------------------------------------------------------ */
+
+/*
+ * Usage examples
+ *
+ * // Simple call – defaults
+ * moveTo(targetPoint).go();
+ *
+ * // Custom wait and attempts
+ * moveTo(targetPoint).waitSec(4).maxAtt(10).go();
+ *
+ * // Custom error message only
+ * moveTo(targetPoint).errMsg("cannot reach").go();
+ *
+ */
+
+/**
+ * Starts a navigation helper for the supplied point.
+ *
+ * @param {point} dest – destination coordinates.
+ * @returns {NavigatorHelper}
+ */
+NavigatorHelper moveTo(point dest)  { return new NavigatorHelper(dest); }
+
+/**
+ * Overload that accepts a target identifier, resolves it via `radar`,
+ * and then returns a NavigatorHelper configured with the resolved point.
+ *
+ * @param {int} targetId – identifier of the target object.
+ * @returns {NavigatorHelper|null}  null on validation failure.
+ */
+NavigatorHelper moveTo(int targetId) {
+  if (targetId < 0) {
+    message("Invalid targetId: " + targetId);
+
+    return null;                     // early exit
+  }
+
+  object item = radar(targetId);
+  if (item == null) {
+    message("radar returned null for id " + targetId);
+
+    return null;
+  }
+
+  point dest = item.position;        // assume the field exists
+
+  return new NavigatorHelper(dest);  // return the helper (no .go() here)
+}
+
+/* ------------------------------------------------------------
+ *  TEMPLATE METHOD PATTERN – Base Bot
+ * ------------------------------------------------------------ */
+
+/**
+ * Base class – common bot functionality.
+ *
+ * Pattern: Template Method
+ *   - `doWork()` defines the skeleton of the bot’s operation.
+ *   - Sub‑classes override `doWork()` to implement role‑specific behaviour.
+ */
+public class Bot {
+	protected object bot;
+
+  // ------------------------------------------------------------
+  //  Constructors
+  // ------------------------------------------------------------
+  /** Default constructor – warns if no bot object is supplied. */
+	void Bot()                  { message("You have not initialized an object"); }
+  /** Constructor that receives an already‑created bot object. */
+	void Bot(object bot)        { this.bot = bot; }
+
+  // ------------------------------------------------------------
+  //  Common bot actions
+  // ------------------------------------------------------------
+
+  /**
+   * Swaps the bot's current energy cell with the one in front of it.
+   *
+   * @returns {void}
+   */
+  void swapEnergyCell()       {
+    grab(EnergyCell);  /**< take the cell from the bot */
+    drop(Behind);      /**< and drop it in front */
+
+    grab(InFront);     /**< take the new cell in front */
+    drop(EnergyCell);  /**< and drop it on the bot */
+  }
+
+  /**
+   * Replaces a depleted energy cell that is lying on the charger.
+   *
+   * @requires {@link #swapEnergyCell()}
+   * @returns {void}
+   */
+  void replaceEnergyCell()    {
+    swapEnergyCell();
+
+    grab(Behind);      /**< take the new cell */
+    drop(InFront);     /**< and drop it in front */
+  }
+
+  /**
+   * Recharges the bot by moving it to the power station,
+   * waiting until the cell is fully charged, then returning.
+   *
+   * @returns {boolean}  true when the recharge sequence finishes.
+   */
+	bool recharge()             {
+		point  start;                  /**< variable for initial position */
+		start = bot.position;          /**< store initial position */
+
+		moveTo(PowerStation);          /**< go to charger */
+
+		while ( bot.energyCell.energyLevel < 1 ) {
+			wait(1);                     /**< wait until recharged */
+		}
+
+		moveTo(start);                 /**< return to original spot */
+		message("Recharge completed");
+
+		return true;
+	}
+
+  // ------------------------------------------------------------
+  //  Template method – role‑specific work
+  // ------------------------------------------------------------
+  /**
+   * A template method. In the base class, it has an empty implementation;
+   * it is overridden in subclasses for a specific role.
+   */
+	void doWork()               {
+    // basic version – does nothing
+    message("Bot.doWork() – no role defined");
+  }
+
+  // ------------------------------------------------------------
+  // Cleanup
+  // ------------------------------------------------------------
+
+	void finalize()             { this.bot = null; }
+	void ~Bot()                 { finalize(); }
+}
+
+/* ------------------------------------------------------------
+ *  Grabber – resource‑gathering role
+ * ------------------------------------------------------------ */
+public class Grabber extends Bot {
+
+  // ------------------------------------------------------------
+  //  Constructors
+  // ------------------------------------------------------------
+	void Grabber()              { super.Bot(); }
+	void Grabber(object bot)    { super.Bot(bot); }
+
+  // ------------------------------------------------------------
+  //  Role‑specific work (override of the template method)
+  // ------------------------------------------------------------
+  void doWork() {
+    // 1. navigate to a resource (example)
+    object source = radar(TitaniumOre);
+    if (source != null) moveTo(source);
+
+    // 2. collect resource
+    startHarvest();
+    harvestFrom(source);
+    stopHarvest();
+
+    message("Grabber work completed");
+  }
+
+  // ------------------------------------------------------------
+  // Resource‑gathering methods
+  // ------------------------------------------------------------
+
+  /** Starts the harvesting process. */
+  void startHarvest() {
+    // TODO: initialize harvesting logic
+  }
+
+  /** Stops the current harvesting operation. */
+  void stopHarvest() {
+    // TODO: clean up and end harvesting
+  }
+
+  /**
+   * Harvests a resource from the specified source.
+   *
+   * @param {Object} source – object that provides the resource.
+   */
+  void harvestFrom(Object source) {
+    // TODO: implement extraction from `source`
+  }
+
+  /** Returns true if any resources are currently available. */
+  boolean hasResources() {
+    // TODO: detect available resources
+    return false;
+  }
+
+  /** Returns the total number of collected resources. */
+  int getResourceCount() {
+    // TODO: return stored resource count
+    return 0;
+  }
+
+  // ------------------------------------------------------------
+  // Cleanup
+  // ------------------------------------------------------------
+
+	void finalize()          { super.finalize(); }
+	void ~Grabber()          { finalize(); }
+}
+
+/* ------------------------------------------------------------
+ *  Shooter – combat role
+ * ------------------------------------------------------------ */
+public class Shooter extends Bot {
+
+  // ------------------------------------------------------------
+  //  Constructors
+  // ------------------------------------------------------------
+	void Shooter()              { super.Bot() }
+	void Shooter(object bot)    { super.Bot(bot); }
+
+  // ------------------------------------------------------------
+  //  Override of the template method
+  // ------------------------------------------------------------
+  void doWork() {
+    // example of a combat cycle
+    object target = radar(AlienAnt);
+    if (target != null) {
+      moveTo(target);           // using navigation
+      fireAt(target);           // shoot
+
+      if (!hasAmmo()) reload(); // recharge if necessary
+    }
+
+    message("Shooter work completed");
+  }
+
+  // ------------------------------------------------------------
+  // Shooting methods
+  // ------------------------------------------------------------
+
+  /**
+   * Aims the turret at the given position.
+   *
+   * @param {Position} targetPos – coordinates to aim at.
+   */
+  void aim(Position targetPos) {
+    // TODO: rotate turret / set aim vector toward targetPos
+  }
+
+  /** Fires a single shot. */
+  void fire() {
+    // TODO: instantiate projectile, apply velocity, consume ammo
+  }
+
+  /**
+   * Fires at a specific target object.
+   *
+   * @param {object} target – object to shoot at.
+   */
+  void fireAt(object target) {
+    aim(target.position);
+    fire();
+  }
+
+  /** Reloads the weapon (replaces the EnergyCell). */
+  void reload() {
+    // TODO: replenish — EnergyCell
+  }
+
+  /** Returns true if ammo (EnergyCell) is available. */
+  boolean hasAmmo() {
+    // TODO: check ammo count
+    return false;
+  }
+
+  /** Returns the current ammo count. */
+  int getAmmoCount() {
+    // TODO: return remaining ammo
+    return 0;
+  }
+
+  // ------------------------------------------------------------
+  // Cleanup
+  // ------------------------------------------------------------
+
+	void finalize()             { super.finalize(); }
+	void ~Shooter()             { finalize(); }
+}
+
+/* ------------------------------------------------------------
+ *  Sniffer – detection role
+ * ------------------------------------------------------------ */
+public class Sniffer extends Bot {
+
+  // ------------------------------------------------------------
+  //  Constructors
+  // ------------------------------------------------------------
+	void Sniffer()              { super.Bot() }
+	void Sniffer(object bot)    { super.Bot(bot); }
+
+  // ------------------------------------------------------------
+  //  Override of the template method
+  // ------------------------------------------------------------
+  void doWork() {
+    startScan();
+
+    // example of searching for a nearby resource
+    object res = sniffResource(radar(TitaniumOre));
+    if (res != null) {
+      message("Detected " + res.type);
+    }
+
+    stopScan();
+
+    message("Sniffer work completed");
+  }
+
+  // ------------------------------------------------------------
+  // Scanning / sniffing methods
+  // ------------------------------------------------------------
+
+  /** Starts a scan of the surrounding area. */
+  void startScan() {
+    // TODO: activate sensors, begin periodic detection
+  }
+
+  /** Stops the current scan. */
+  void stopScan() {
+    // TODO: deactivate sensors, clear scan state
+  }
+
+  /**
+   * Scans a specific object or location.
+   *
+   * @param {Object} target – object or position to analyze.
+   */
+  void sniffResource(Object target) {
+    // TODO: analyze `target` and store detection results
+  }
+
+  /** Returns the type of the last detected resource. */
+  string getDetectedResourceType() {
+    // TODO: return identifier of most recent detection
+    return "";
+  }
+
+  /** Returns the distance to the last detected resource. */
+  float getDetectedResourceDistance() {
+    // TODO: compute distance from this bot to the resource
+    return 0.0;
+  }
+
+  /** Returns true if a resource was detected in the last scan. */
+  boolean hasDetectedResource() {
+    // TODO: true if a resource was found during the last scan
+    return false;
+  }
+
+  /** Clears stored detection results. */
+  void clearDetection() {
+    // TODO: reset detection data
+  }
+
+  // ------------------------------------------------------------
+  // Cleanup
+  // ------------------------------------------------------------
+
+	void finalize()             { super.finalize(); }
+	void ~Sniffer()             { finalize(); }
+}
+
+/* ------------------------------------------------------------
+ *  FACTORY PATTERN
+ * ------------------------------------------------------------ */
+
+/**
+ * Factory – creates bots by role name.
+ *
+ * Pattern: Factory Method
+ *
+ * BotFactory centralises creation of {@link Bot} instances,
+ * making it easy to add new bot types or inject dependencies.
+ */
+public class BotFactory {
+
+  /**
+   * Creates a bot object based on the supplied {@code kind}.
+   *
+   * The method can be overridden in subclasses to support additional
+   * bot types or custom creation logic without modifying existing code.
+   *
+   * @param {string} kind – identifier of the bot type; supported values:
+   *                       "grabber", "shooter", "sniffer".
+   * @param {object} obj – argument passed to the constructor of the concrete bot.
+   * @return {Bot|null} a new instance of the requested bot, or {@code null}
+   *                    if {@code kind} does not match any known type.
+   */
+  object create(string kind, object obj) {
+    if (kind == "grabber")  return new Grabber(obj);
+    if (kind == "shooter")  return new Shooter(obj);
+    if (kind == "sniffer")  return new Sniffer(obj);
+
+    return null;
+  }
+}
+
+/* ------------------------------------------------------------
+ *  COMMAND PATTERN
+ * ------------------------------------------------------------ */
+
+/**
+ * Base class for all commands.
+ *
+ * Each command object implements the {@code execute} method,
+ * which receives the current bot and executes the action.
+ */
+public class Command {
+  /**
+   * Executes the command.
+   *
+   * @param {object} bot – the object from which the command is invoked.
+   */
+  void execute(object bot) {}
+}
+
+/**
+ * The "recharge" command.
+ *
+ * Calls {@link Bot#recharge()} on the passed bot.
+ */
+public class CmdRecharge extends Command {
+  void execute(object bot) { bot.recharge(); }
+}
+
+/**
+ * The "build" command.
+ *
+ * Builds an object of type {@code PowerStation} at the given bot.
+ */
+public class CmdBuild extends Command {
+  void execute(object bot) {
+    bot.build(PowerStation);
+  }
+}
+/* ------------------------------------------------------------
+ *  STRATEGY PATTERN
+ * ------------------------------------------------------------ */
+
+/**
+ * Base class for movement strategies.
+ *
+ * Specific strategies override {@code execute}.
+ */
+public class MoveStrategy {
+  /**
+   * Executes the movement strategy.
+   *
+   * @param {object} bot – the bot assigned to the strategy.
+   */
+  void execute(object bot) {} // basic "empty" method
+}
+
+/* ---------- Move to PowerStation ---------- */
+
+/**
+ * Strategy for navigating to a power station.
+ *
+ * Creates a {@link NavigatorHelper} for {@code PowerStation}
+ * and immediately starts navigating.
+ */
+public class MoveToPowerStation extends MoveStrategy {
+  /** @inheritDoc */
+  void execute(object bot) {
+    // Create a helper and immediately start the movement
+    NavigatorHelper nh = moveTo(PowerStation);
+    if (nh != null) nh.go(); // ignore the null result
+  }
+}
+
+/* ---------- Move to Random Point ---------- */
+
+/**
+ * Strategy for moving to a random point within the X and Y ranges of 0-99.
+ *
+ * Generates coordinates, creates a {@link NavigatorHelper}
+ * and starts the movement.
+ */
+public class MoveToRandomPoint extends MoveStrategy {
+  /** @inheritDoc */
+  void execute(object bot) {
+    point p;
+
+    p.x = rand() % 100;
+    p.y = rand() % 100;
+    p.z = 0;
+
+    NavigatorHelper nh = moveTo(p);
+    if (nh != null) nh.go();
+  }
+}
